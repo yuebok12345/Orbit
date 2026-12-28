@@ -34,6 +34,8 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
+            TMessagesProj/.cxx
+            TMessagesProj/build/intermediates/cxx
           key: ${{ runner.os }}-orbit-apk-${{ hashFiles('**/*.gradle', '**/gradle-wrapper.properties', '.gitmodules') }}
           restore-keys: |
             ${{ runner.os }}-orbit-apk-
