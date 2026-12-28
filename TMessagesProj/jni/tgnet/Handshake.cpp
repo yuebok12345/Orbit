@@ -363,7 +363,7 @@ void Handshake::processHandshakeResponse_resPQ(TLObject *message, int64_t messag
             }
         } else {
             if (serverPublicKeys.empty()) {
-                serverPublicKeys.emplace_back("-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwvbnFnEjgnFzhJmu+n08\nHXYCRVfwPKzmlAyJaRSFCNheOEk0KBMnb6oYmzTMVOnKmnYM1FWac7tXnzNZaYtX\nPpVexNJYwdDWLI0fz6FhYY5s+3q+ABbYOJA+jcXyJrzqWx62FC+rnDjtA5dqmzKt\nitHZhYp5yS0EQXzyBSPV6l71b1KRLmjpQpZCFBp7TkdVAIi3A4HuJK6YCk+OTkdB\n0tsNVvthDxTzgsnF01zrmm4nLLolwzPcL/Y2IEKg+OkPnTDmJy8KSC4P7+cQ8a5c\n0SUcS1CrgK6cD/TmOktrzL8kqsiYYetc7wNzCn6ASSz9PeyKZcTKJL67oeZy8DRP\nhwIDAQAB\n-----END PUBLIC KEY-----");
+                serverPublicKeys.emplace_back("-----BEGIN RSA PUBLIC KEY-----\nMIIBCgKCAQEAwvbnFnEjgnFzhJmu+n08HXYCRVfwPKzmlAyJaRSFCNheOEk0KBMn\nb6oYmzTMVOnKmnYM1FWac7tXnzNZaYtXPpVexNJYwdDWLI0fz6FhYY5s+3q+ABbY\nOJA+jcXyJrzqWx62FC+rnDjtA5dqmzKtitHZhYp5yS0EQXzyBSPV6l71b1KRLmjp\nQpZCFBp7TkdVAIi3A4HuJK6YCk+OTkdB0tsNVvthDxTzgsnF01zrmm4nLLolwzPc\nL/Y2IEKg+OkPnTDmJy8KSC4P7+cQ8a5c0SUcS1CrgK6cD/TmOktrzL8kqsiYYetc\n7wNzCn6ASSz9PeyKZcTKJL67oeZy8DRPhwIDAQAB\n-----END RSA PUBLIC KEY-----");
                 serverPublicKeysFingerprints.push_back(0x73c22af45a7f85fd);
             }
 

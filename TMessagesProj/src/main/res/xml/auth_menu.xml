@@ -5,8 +5,8 @@
     <PreferenceScreen android:key="account_settings"
         android:title="@string/AccountSettings"
         android:summary="">
-        <intent android:action="org.orbit.orssenger.OPEN_ACCOUNT"
-            android:targetPackage="org.orbit.orssenger"
+        <intent android:action="org.orbit.messenger.OPEN_ACCOUNT"
+            android:targetPackage="org.orbit.messenger"
             android:targetClass="org.telegram.ui.LaunchActivity"/>
     </PreferenceScreen>
 </PreferenceScreen>
