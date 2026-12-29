@@ -1136,7 +1136,7 @@ public class ChatAttachAlertGramLayout extends ChatAttachAlert.AttachAlertLayout
         final GramWallet wallet = GramWallet.getInstance(currentAccount);
         final long amount = getGramNanoAmount();
         final long balance = wallet.getBalance();
-        if (!WalletEngine2.isValidAddress(recipientAddress) || amount <= 0) {
+        if (recipientUser == null || recipientUser.id <= 0 || amount <= 0) {
             return;
         }
         final long minAmount = MessagesController.getInstance(currentAccount).config.walletTransferMinNanos.get();
@@ -1167,32 +1167,45 @@ public class ChatAttachAlertGramLayout extends ChatAttachAlert.AttachAlertLayout
         cancelPendingCommentAlert();
         // Keep the focused editor and IME alive until the flight actually starts.
         queuedTransaction = null;
-        wallet.send(
-            recipientUser,
-            recipientAddress,
-            amount,
-            comment,
-            commentEncrypted ? getPublicKey() : null,
-            null,
-            error2 -> {
-                if (destroyed || parentAlert.isDismissed()) {
-                    return;
-                }
-                if ("PASSCODE_FAILED".equalsIgnoreCase(error2)) {
-                    sendButton.setLoading(false);
-                    amountKeyboardSuppressed = false;
-                    return;
-                }
-                if (TextUtils.isEmpty(error2)) {
-                    parentAlert.dismiss();
-                } else {
-                    sendButton.setLoading(false);
-                    amountKeyboardSuppressed = false;
-                    BulletinFactory.global().showForError(error2);
-                }
-            },
-            transaction -> queuedTransaction = transaction
-        );
+        final BaseFragment host = parentAlert.getBaseFragment();
+        if (host == null) {
+            sendButton.setLoading(false);
+            return;
+        }
+        final org.telegram.ui.TwoStepVerificationActivity confirm = new org.telegram.ui.TwoStepVerificationActivity();
+        confirm.setDelegate(3, srp -> {
+            final org.telegram.tgnet.tl.TL_account.getTmpPassword tmpReq = new org.telegram.tgnet.tl.TL_account.getTmpPassword();
+            tmpReq.password = srp;
+            tmpReq.period = 120;
+            org.telegram.messenger.ConnectionsManager.getInstance(currentAccount)
+                .sendRequestTyped(tmpReq, AndroidUtilities::runOnUIThread, (resp, err) -> {
+                    if (!(resp instanceof org.telegram.tgnet.tl.TL_account.tmpPassword)) {
+                        confirm.needHideProgress();
+                        confirm.finishFragment();
+                        sendButton.setLoading(false);
+                        amountKeyboardSuppressed = false;
+                        BulletinFactory.global().showForError(err != null && err.text != null ? err.text : "TMP_PASSWORD_FAILED");
+                        return;
+                    }
+                    final byte[] tmp = ((org.telegram.tgnet.tl.TL_account.tmpPassword) resp).tmp_password;
+                    wallet.sendCustodial(recipientUser, amount, comment, tmp, error2 -> {
+                        confirm.needHideProgress();
+                        confirm.finishFragment();
+                        if (destroyed || parentAlert.isDismissed()) {
+                            return;
+                        }
+                        if (TextUtils.isEmpty(error2)) {
+                            parentAlert.dismiss();
+                        } else {
+                            sendButton.setLoading(false);
+                            amountKeyboardSuppressed = false;
+                            BulletinFactory.global().showForError(error2);
+                        }
+                    });
+                });
+        });
+        confirm.setDelegateString(LocaleController.getString(R.string.AppName));
+        host.presentFragment(confirm, false, true);
     }
 
     public boolean hasQueuedSend() {

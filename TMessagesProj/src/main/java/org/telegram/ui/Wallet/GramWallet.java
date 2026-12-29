@@ -1464,6 +1464,49 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
         send(user, address, amount, comment, commentPublicKey, null, domain, whenSent, whenQueued);
     }
 
+    /**
+     * Orbit custodial transfer: sends the internal-ledger intent envelope the
+     * gramsrv server validates (version, recipient, random_id, amount, comment,
+     * tmp_password). Bypasses the client-side TON engine entirely - the server
+     * is the custodian and checks the temporary password grant itself.
+     */
+    public void sendCustodial(TLRPC.User user, long amount, String comment, byte[] tmpPassword,
+                              Utilities.Callback<String> whenSent) {
+        if (user == null || user.id <= 0 || amount <= 0 || tmpPassword == null || tmpPassword.length != 32) {
+            if (whenSent != null) whenSent.run("INPUT_INVALID");
+            return;
+        }
+        final long rnd = Utilities.random.nextLong();
+        final String body;
+        try {
+            final JSONObject intent = new JSONObject();
+            intent.put("version", 1);
+            intent.put("recipient_user_id", user.id);
+            intent.put("random_id", rnd);
+            intent.put("amount_nanoton", amount);
+            intent.put("comment", comment == null ? "" : comment);
+            intent.put("tmp_password", android.util.Base64.encodeToString(tmpPassword, android.util.Base64.NO_WRAP));
+            body = intent.toString();
+        } catch (Exception e) {
+            if (whenSent != null) whenSent.run("INTENT_FAILED");
+            return;
+        }
+        final TL_wallet.sendTransfer req = new TL_wallet.sendTransfer();
+        req.data_normal = body.getBytes();
+        req.user_id = MessagesController.getInstance(currentAccount).getInputUser(user);
+        req.random_id = rnd;
+        getConnectionsManager().sendRequestTyped(req, AndroidUtilities::runOnUIThread, (updates, error) -> {
+            if (error != null || updates == null) {
+                if (whenSent != null) whenSent.run(error != null && error.text != null ? error.text : "NULL_ERROR");
+                return;
+            }
+            processTransferUpdates(updates);
+            requestState();
+            notifyUpdate();
+            if (whenSent != null) whenSent.run(null);
+        });
+    }
+
     static TL_wallet.WalletTransactionPeer createRecipientPeer(TLRPC.User user, String address, String domain) {
         final TL_wallet.WalletTransactionPeer peer;
         if (user != null) {
