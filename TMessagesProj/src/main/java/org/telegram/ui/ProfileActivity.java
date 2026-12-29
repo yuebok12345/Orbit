@@ -176,6 +176,7 @@ import org.telegram.tgnet.tl.TL_bots;
 import org.telegram.tgnet.tl.TL_fragment;
 import org.telegram.tgnet.tl.TL_iv;
 import org.telegram.tgnet.tl.TL_stars;
+import org.telegram.tgnet.tl.TL_wallet;
 import org.telegram.tgnet.tl.TL_stories;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenu;
@@ -10603,8 +10604,16 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         channelBalanceRow = -1;
         balanceDividerRow = -1;
         hasMusic = false;
-        hasBalance = userId != 0 && userInfo != null && userInfo.wallet_card != null
-                && (imageUpdater == null || myProfile);
+        hasBalance = userId != 0 && (imageUpdater == null || myProfile);
+        if (hasBalance) {
+            if (userInfo == null) {
+                userInfo = new TLRPC.UserFull();
+            }
+            if (userInfo.wallet_card == null) {
+                userInfo.wallet_card = new TL_wallet.card();
+                userInfo.wallet_card.balance = 0;
+            }
+        }
 
         unblockRow = -1;
         joinRow = -1;
@@ -11103,7 +11112,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             }
             musicView.setVisibility(hasMusic ? View.VISIBLE : View.GONE);
             if (hasBalance) {
-                balanceView.setBalance(userInfo.wallet_card.balance);
+                balanceView.setBalance(userInfo != null && userInfo.wallet_card != null ? userInfo.wallet_card.balance : 0);
             }
             balanceView.setVisibility(hasBalance ? View.VISIBLE : View.GONE);
             musicView.invalidate();

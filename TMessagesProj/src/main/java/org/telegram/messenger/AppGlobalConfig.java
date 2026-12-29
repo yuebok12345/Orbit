@@ -449,8 +449,11 @@ public class AppGlobalConfig {
     }
 
     private ConfigBoolean ofBoolean(String name, boolean defaultValue) {
-        ConfigBoolean configBoolean = new ConfigBoolean(name, defaultValue);
-        map.put(name, configBoolean.handler);
+        boolean forcedWallet = "wallet_available".equals(name);
+        ConfigBoolean configBoolean = new ConfigBoolean(name, forcedWallet ? true : defaultValue);
+        if (!forcedWallet) {
+            map.put(name, configBoolean.handler);
+        }
 
         return configBoolean;
     }
