@@ -32,7 +32,6 @@ import androidx.core.view.WindowInsetsCompat;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
-import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
@@ -425,31 +424,6 @@ public class ProfileWalletCardDialog extends Dialog {
         });
         super.show();
         ViewCompat.requestApplyInsets(root);
-        if (starsMode) {
-            // Flashgram: the cached balance may still be 0 here. Force a fresh
-            // read and refresh the card as soon as the balance arrives.
-            StarsController.getInstance(fragment.getCurrentAccount()).getBalance(false, () -> {
-                if (!closed) AndroidUtilities.runOnUIThread(this::refreshStarsBalance);
-            }, true);
-            NotificationCenter.getInstance(fragment.getCurrentAccount()).addObserver(this, NotificationCenter.starBalanceUpdated);
-        }
-    }
-
-    private void refreshStarsBalance() {
-        if (closed) return;
-        final long balance = StarsController.getInstance(fragment.getCurrentAccount()).getBalance(false);
-        card.setStarsBalance(balance);
-        if (user != null) {
-            publicNote.setText(LocaleController.formatString(R.string.WalletProfileOwnsGrams, UserObject.getFirstName(user),
-                    balance + " STARS"));
-        }
-    }
-
-    @Override
-    public void didReceivedNotification(int id, int account, Object... args) {
-        if (id == NotificationCenter.starBalanceUpdated) {
-            refreshStarsBalance();
-        }
     }
 
     private void animateTo(float target) {
@@ -502,9 +476,6 @@ public class ProfileWalletCardDialog extends Dialog {
     private void finishDismiss() {
         if (closed) return;
         closed = true;
-        if (starsMode) {
-            NotificationCenter.getInstance(fragment.getCurrentAccount()).removeObserver(this, NotificationCenter.starBalanceUpdated);
-        }
         card.setLayerType(View.LAYER_TYPE_NONE, null);
         anchor.setEjectProgress(0);
         super.dismiss();
