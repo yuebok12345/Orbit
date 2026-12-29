@@ -34,6 +34,7 @@ import org.telegram.messenger.voip.ConferenceCall;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.SerializedData;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tgnet.tl.TL_account;
 import org.telegram.tgnet.tl.TL_toncenter;
 import org.telegram.tgnet.tl.TL_update;
 import org.telegram.tgnet.tl.TL_wallet;
@@ -1462,6 +1463,21 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
                      String domain, Utilities.Callback<String> whenSent,
                      Utilities.Callback<TL_wallet.walletTransaction> whenQueued) {
         send(user, address, amount, comment, commentPublicKey, null, domain, whenSent, whenQueued);
+    }
+
+    /** Prompts nothing itself: caller supplies SRP proof (from 2FA sheet). */
+    public void tmpPasswordAndSendCustodial(TLRPC.User user, long amount, String comment,
+                                            TLRPC.InputCheckPasswordSRP srp, Utilities.Callback<String> whenSent) {
+        final TL_account.getTmpPassword req = new TL_account.getTmpPassword();
+        req.password = srp;
+        req.period = 120;
+        getConnectionsManager().sendRequestTyped(req, AndroidUtilities::runOnUIThread, (resp, err) -> {
+            if (!(resp instanceof TL_account.tmpPassword)) {
+                if (whenSent != null) whenSent.run(err != null && err.text != null ? err.text : "TMP_PASSWORD_FAILED");
+                return;
+            }
+            sendCustodial(user, amount, comment, ((TL_account.tmpPassword) resp).tmp_password, whenSent);
+        });
     }
 
     /**

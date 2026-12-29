@@ -1167,44 +1167,27 @@ public class ChatAttachAlertGramLayout extends ChatAttachAlert.AttachAlertLayout
         cancelPendingCommentAlert();
         // Keep the focused editor and IME alive until the flight actually starts.
         queuedTransaction = null;
-        final BaseFragment host = parentAlert.getBaseFragment();
+        final org.telegram.ui.ActionBar.BaseFragment host = parentAlert.getBaseFragment();
         if (host == null) {
             sendButton.setLoading(false);
             return;
         }
         final org.telegram.ui.TwoStepVerificationActivity confirm = new org.telegram.ui.TwoStepVerificationActivity();
-        confirm.setDelegate(3, srp -> {
-            final org.telegram.tgnet.tl.TL_account.getTmpPassword tmpReq = new org.telegram.tgnet.tl.TL_account.getTmpPassword();
-            tmpReq.password = srp;
-            tmpReq.period = 120;
-            org.telegram.messenger.ConnectionsManager.getInstance(currentAccount)
-                .sendRequestTyped(tmpReq, AndroidUtilities::runOnUIThread, (resp, err) -> {
-                    if (!(resp instanceof org.telegram.tgnet.tl.TL_account.tmpPassword)) {
-                        confirm.needHideProgress();
-                        confirm.finishFragment();
-                        sendButton.setLoading(false);
-                        amountKeyboardSuppressed = false;
-                        BulletinFactory.global().showForError(err != null && err.text != null ? err.text : "TMP_PASSWORD_FAILED");
-                        return;
-                    }
-                    final byte[] tmp = ((org.telegram.tgnet.tl.TL_account.tmpPassword) resp).tmp_password;
-                    wallet.sendCustodial(recipientUser, amount, comment, tmp, error2 -> {
-                        confirm.needHideProgress();
-                        confirm.finishFragment();
-                        if (destroyed || parentAlert.isDismissed()) {
-                            return;
-                        }
-                        if (TextUtils.isEmpty(error2)) {
-                            parentAlert.dismiss();
-                        } else {
-                            sendButton.setLoading(false);
-                            amountKeyboardSuppressed = false;
-                            BulletinFactory.global().showForError(error2);
-                        }
-                    });
-                });
-        });
         confirm.setDelegateString(LocaleController.getString(R.string.AppName));
+        confirm.setDelegate(3, srp -> wallet.tmpPasswordAndSendCustodial(recipientUser, amount, comment, srp, error2 -> {
+            confirm.needHideProgress();
+            confirm.finishFragment();
+            if (destroyed || parentAlert.isDismissed()) {
+                return;
+            }
+            if (TextUtils.isEmpty(error2)) {
+                parentAlert.dismiss();
+            } else {
+                sendButton.setLoading(false);
+                amountKeyboardSuppressed = false;
+                BulletinFactory.global().showForError(error2);
+            }
+        }));
         host.presentFragment(confirm, false, true);
     }
 
