@@ -708,8 +708,9 @@ public class WalletActivity extends UniversalFragment implements NotificationCen
         sendButton.setEnabled(GramWallet.getInstance(currentAccount).hasServerState());
         sendButton.setOnClickListener(v -> {
             if (sendButton.isLoading()) return;
-            // Orbit: custodial internal-ledger send, no local backup phrase needed.
-            presentFragment(new OrbitSendFragment());
+            // Orbit: original picker flow; custodial transfers do not need a
+            // local backup phrase, so the phrase gate is skipped.
+            presentFragment(new WalletSendSelectSender());
         });
         buttonsContainer.addView(sendButton, LayoutHelper.createLinear(0, 48, 1.0f, 4, 0, 0, 0));
         updateButtonColors(card.getStickerStyle());

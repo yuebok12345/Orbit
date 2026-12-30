@@ -61,6 +61,7 @@ import org.telegram.tgnet.tl.TL_wallet;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.AlertDialog;
+import org.telegram.ui.TwoStepVerificationActivity;
 import org.telegram.ui.ActionBar.AlertDialogDecor;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.INavigationLayout;
@@ -1971,24 +1972,31 @@ public class WalletSendEnterAmount extends UniversalFragment implements Notifica
             // Queuing publishes wallet updates before navigation. Keep the spinner
             // through those updates and the transition's asynchronous readiness wait.
             sendingToUser = true;
-            wallet.send(recipientUser, recipientAddress, amount, comment, comment_encrypted ? getPublicKey() : null, null, error2 -> {
-                if ("PASSCODE_FAILED".equalsIgnoreCase(error2)) {
-                    sendingToUser = false;
-                    sendButton.setLoading(false);
-                    return;
-                }
-                if (error2 != null) {
-                    sendingToUser = false;
-                    sendButton.setLoading(false);
-                    BulletinFactory.of(WalletSendEnterAmount.this).showForError(error2);
-                    return;
-                }
-                if (openChat) {
-                    returnToChat();
-                } else {
-                    returnToWallet();
-                }
-            }, transaction -> queuedTransaction = transaction);
+            // Orbit custodial: internal-ledger transfer on the server; the TON
+            // engine is not involved. Reuses the same sheet as the chat panel.
+            final TwoStepVerificationActivity confirm = new TwoStepVerificationActivity();
+            confirm.setDelegateString(LocaleController.getString(R.string.AppName));
+            confirm.setDelegate(3, srp -> wallet.tmpPasswordAndSendCustodial(recipientUser, amount, comment, srp, error2 -> {
+                confirm.needHideProgress();
+                confirm.finishFragment();
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (getParentActivity() == null) return;
+                    if (error2 != null && !error2.isEmpty()) {
+                        sendingToUser = false;
+                        sendButton.setLoading(false);
+                        if (!"PASSCODE_FAILED".equalsIgnoreCase(error2)) {
+                            BulletinFactory.of(WalletSendEnterAmount.this).showForError(error2);
+                        }
+                        return;
+                    }
+                    if (openChat) {
+                        returnToChat();
+                    } else {
+                        returnToWallet();
+                    }
+                });
+            }));
+            presentFragment(confirm, false, true);
         } else {
             final String sendingComment = comment;
             final byte[] sendingCommentPublicKey = comment_encrypted ? getPublicKey() : null;
