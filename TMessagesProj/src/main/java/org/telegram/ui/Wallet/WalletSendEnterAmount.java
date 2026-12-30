@@ -1911,6 +1911,7 @@ public class WalletSendEnterAmount extends UniversalFragment implements Notifica
 
     private int shakeDp = 6;
     private boolean sendingToUser;
+    private boolean custodialDone;
     private TL_wallet.walletTransaction queuedTransaction;
     private WalletActivity sendDestination;
     private WalletSendTransition sendTransition;
@@ -1977,13 +1978,19 @@ public class WalletSendEnterAmount extends UniversalFragment implements Notifica
             final TwoStepVerificationActivity confirm = new TwoStepVerificationActivity();
             confirm.setDelegateString(LocaleController.getString(R.string.AppName));
             confirm.setDelegate(3, srp -> wallet.tmpPasswordAndSendCustodial(recipientUser, amount, comment, srp, error2 -> {
+                if (custodialDone) return;
+                custodialDone = true;
                 confirm.needHideProgress();
+                // The 2FA sheet is stacked above this screen; popping it is
+                // animated, so navigate only after it has actually left the
+                // stack, otherwise the guarded return is a no-op and the
+                // send spinner never resolves.
                 confirm.finishFragment();
                 AndroidUtilities.runOnUIThread(() -> {
-                    if (getParentActivity() == null) return;
+                    if (getParentActivity() == null || fragmentView == null) return;
+                    sendingToUser = false;
+                    sendButton.setLoading(false);
                     if (error2 != null && !error2.isEmpty()) {
-                        sendingToUser = false;
-                        sendButton.setLoading(false);
                         if (!"PASSCODE_FAILED".equalsIgnoreCase(error2)) {
                             BulletinFactory.of(WalletSendEnterAmount.this).showForError(error2);
                         }
@@ -1994,7 +2001,7 @@ public class WalletSendEnterAmount extends UniversalFragment implements Notifica
                     } else {
                         returnToWallet();
                     }
-                });
+                }, 420);
             }));
             presentFragment(confirm, false, true);
         } else {
