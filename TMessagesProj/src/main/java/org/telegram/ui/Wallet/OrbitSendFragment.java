@@ -9,10 +9,13 @@ import android.text.TextWatcher;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
+import android.widget.BaseAdapter;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ListView;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
@@ -21,33 +24,38 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
-import org.telegram.messenger.UserNameResolver;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.LayoutHelper;
-import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.Stories.recorder.ButtonWithCounterView;
 import org.telegram.ui.TwoStepVerificationActivity;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-// Orbit custodial send: step 1 picks the person (@username or any peer already
-// loaded from chats), step 2 asks for the amount. Native internal-ledger path:
-// account.getTmpPassword -> wallet.sendTransfer; 2FA sheet reused.
+// Orbit custodial send, two stages like the reference: (1) pick a person from
+// the chat list or type a @username, (2) amount + comment -> Send.
+// Transfer path is the native internal-ledger one:
+// account.getTmpPassword -> wallet.sendTransfer (2FA sheet reused via
+// TwoStepVerificationActivity delegate 3).
 public class OrbitSendFragment extends BaseFragment {
 
-    private LinearLayout stagePick;
-    private LinearLayout stageAmount;
     private EditText usernameEdit;
     private EditText amountEdit;
     private EditText commentEdit;
     private TextView recipientInfo;
     private TextView balanceInfo;
     private TextView backBtn;
+    private ListView peopleList;
     private ButtonWithCounterView primaryButton;
+    private LinearLayout stagePick, stageAmount;
 
+    private final List<TLRPC.User> shown = new ArrayList<>();
+    private BaseAdapter peopleAdapter;
     private TLRPC.User recipient;
     private boolean resolving;
 
@@ -74,16 +82,16 @@ public class OrbitSendFragment extends BaseFragment {
         content.setPadding(dp(20), dp(10), dp(20), dp(24));
         scroll.addView(content, LayoutHelper.createScroll(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP));
 
-        // ---- stage 1: recipient ----
+        // ================= stage 1: pick a person =================
         stagePick = new LinearLayout(context);
         stagePick.setOrientation(LinearLayout.VERTICAL);
         content.addView(stagePick, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
-        stagePick.addView(label(context, "Кому отправить OrbitTon?", true, 2));
-        stagePick.addView(label(context, "Введите @username получателя", false, 14));
+        stagePick.addView(label(context, "Отправить OrbitTon", true, 2));
+        stagePick.addView(label(context, "Выберите человека или введите @username", false, 12));
 
         usernameEdit = new EditText(context);
-        usernameEdit.setHint("@username");
+        usernameEdit.setHint("Поиск");
         usernameEdit.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
         usernameEdit.setSingleLine(true);
         usernameEdit.setInputType(InputType.TYPE_CLASS_TEXT);
@@ -93,13 +101,35 @@ public class OrbitSendFragment extends BaseFragment {
         stagePick.addView(usernameEdit, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, dp(50), 0, 10, 0, 0));
         usernameEdit.setOnEditorActionListener((v, actionId, event) -> {
             if (actionId == EditorInfo.IME_ACTION_DONE) {
-                findRecipient();
+                resolveTyped();
                 return true;
             }
             return false;
         });
+        usernameEdit.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void afterTextChanged(Editable s) { rebuildPeople(); }
+        });
 
-        // ---- stage 2: amount ----
+        peopleList = new ListView(context);
+        peopleList.setDivider(null);
+        peopleList.setDividerHeight(0);
+        peopleList.setScrollingCacheEnabled(false);
+        peopleAdapter = new BaseAdapter() {
+            @Override public int getCount() { return shown.size(); }
+            @Override public Object getItem(int position) { return shown.get(position); }
+            @Override public long getItemId(int position) { return shown.get(position).id; }
+            @Override public View getView(int position, View convertView, ViewGroup parent) {
+                return peopleRow(context, shown.get(position));
+            }
+        };
+        peopleList.setAdapter(peopleAdapter);
+        peopleList.setOnItemClickListener((p, v, pos, id) -> acceptRecipient(shown.get(pos)));
+        // height bounded: keep it inside the stage
+        stagePick.addView(peopleList, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, dp(280), 0, 8, 0, 0));
+
+        // ================= stage 2: amount =================
         stageAmount = new LinearLayout(context);
         stageAmount.setOrientation(LinearLayout.VERTICAL);
         stageAmount.setVisibility(View.GONE);
@@ -128,12 +158,17 @@ public class OrbitSendFragment extends BaseFragment {
         commentEdit.setPadding(dp(14), 0, dp(14), 0);
         stageAmount.addView(commentEdit, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, dp(50), 0, 14, 0, 0));
 
+        // ================= buttons =================
         primaryButton = new ButtonWithCounterView(context, getResourceProvider());
         primaryButton.setRound();
-        primaryButton.setText(LocaleController.getString(R.string.WalletSend, "Отправить"));
+        primaryButton.setText(LocaleController.getString(R.string.WalletSend));
         primaryButton.setOnClickListener(v -> {
             if (stagePick.getVisibility() == View.VISIBLE) {
-                findRecipient();
+                if (recipient == null) {
+                    resolveTyped();
+                    return;
+                }
+                showStage(false);
             } else {
                 send();
             }
@@ -142,21 +177,17 @@ public class OrbitSendFragment extends BaseFragment {
 
         backBtn = pill(context, "Назад");
         backBtn.setVisibility(View.GONE);
-        backBtn.setOnClickListener(v -> showStage(true));
+        backBtn.setOnClickListener(v -> {
+            recipient = null;
+            showStage(true);
+        });
         content.addView(backBtn, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, dp(50), 0, 10, 0, 4));
 
-        amountEdit.addTextChangedListener(new TextWatcher() {
-            @Override
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-            @Override
-            public void onTextChanged(CharSequence s, int start, int before, int count) {}
-            @Override
-            public void afterTextChanged(Editable s) { updateBalance(); }
-        });
-
+        showStage(true);
+        rebuildPeople();
         updateBalance();
         AndroidUtilities.runOnUIThread(() -> {
-            try { if (usernameEdit != null) usernameEdit.requestFocus(); } catch (Throwable ignore) {}
+            try { if (fragmentView != null) fragmentView.requestFocus(); } catch (Throwable ignore) {}
         }, 220);
         return fragmentView;
     }
@@ -167,7 +198,7 @@ public class OrbitSendFragment extends BaseFragment {
         updateBalance();
     }
 
-    // ---- widgets ----
+    // ================= widgets =================
 
     private int dp(float v) {
         return AndroidUtilities.dp(v);
@@ -202,75 +233,140 @@ public class OrbitSendFragment extends BaseFragment {
         return tv;
     }
 
-    private void showStage(boolean pick) {
-        stagePick.setVisibility(pick ? View.VISIBLE : View.GONE);
-        stageAmount.setVisibility(pick ? View.GONE : View.VISIBLE);
-        backBtn.setVisibility(pick ? View.GONE : View.VISIBLE);
+    private View peopleRow(Context context, TLRPC.User user) {
+        LinearLayout row = new LinearLayout(context);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(6), dp(10), dp(6), dp(10));
+
+        TextView circle = new TextView(context);
+        String name = user.first_name == null || user.first_name.isEmpty()
+                ? (user.username == null || user.username.isEmpty() ? "?" : user.username)
+                : user.first_name;
+        circle.setText(name.substring(0, 1).toUpperCase(Locale.getDefault()));
+        circle.setTextColor(Color.WHITE);
+        circle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+        circle.setGravity(Gravity.CENTER);
+        int[] palette = {0xFF7E57C2, 0xFF29B6F6, 0xFF26A69A, 0xFFEF5350, 0xFF5C6BC0, 0xFFFFA726, 0xFF66BB6A, 0xFFEC407A};
+        GradientDrawable bg = new GradientDrawable();
+        bg.setShape(GradientDrawable.OVAL);
+        bg.setColor(palette[(int) Math.abs(user.id % palette.length)]);
+        circle.setBackground(bg);
+        row.addView(circle, LayoutHelper.createLinear(dp(42), dp(42), 16, 0, 0, 0));
+
+        LinearLayout texts = new LinearLayout(context);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        TextView title = new TextView(context);
+        title.setText(name);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+        title.setTextColor(Color.WHITE);
+        title.setMaxLines(1);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        texts.addView(title, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        if (user.username != null && !user.username.isEmpty()) {
+            TextView sub = new TextView(context);
+            sub.setText("@" + user.username);
+            sub.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+            sub.setTextColor(0x99FFFFFF);
+            texts.addView(sub, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        }
+        row.addView(texts, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1.0f, 12, 0, 0, 0));
+        return row;
     }
 
-    private void updateBalance() {
+    // ================= stage 1 =================
+
+    private void rebuildPeople() {
+        shown.clear();
         try {
-            long nano = GramWallet.getInstance(UserConfig.selectedAccount).getBalance();
-            if (balanceInfo != null) {
-                balanceInfo.setText(String.format(Locale.getDefault(), "Баланс: %.2f GRAM", nano / 1e9));
+            String f = usernameEdit.getText().toString().trim().toLowerCase(Locale.US);
+            if (f.startsWith("@")) f = f.substring(1);
+            Map<Long, TLRPC.User> all = MessagesController.getInstance(UserConfig.selectedAccount).getUsers();
+            List<TLRPC.User> users = new ArrayList<>(all.values());
+            users.sort((a, b) -> Long.compare(b.id, a.id));
+            for (TLRPC.User u : users) {
+                if (u == null || u.id <= 0 || deleted(u)) continue;
+                if (f.isEmpty()
+                        || (u.username != null && u.username.toLowerCase(Locale.US).contains(f))
+                        || (u.first_name != null && u.first_name.toLowerCase(Locale.US).contains(f))
+                        || (u.phone != null && u.phone.contains(f))) {
+                    shown.add(u);
+                }
+                if (shown.size() >= 50) break;
             }
         } catch (Throwable ignore) {
         }
+        if (peopleAdapter != null) peopleAdapter.notifyDataSetChanged();
     }
 
-    // ---- flow ----
+    private static boolean deleted(TLRPC.User u) {
+        return false;
+    }
 
-    private void findRecipient() {
-        if (resolving) return;
+    private void resolveTyped() {
         String value = usernameEdit.getText().toString().trim();
         if (value.startsWith("@")) value = value.substring(1);
         if (value.isEmpty()) {
             AndroidUtilities.shakeViewSpring(usernameEdit, -dp(10));
             return;
         }
-        final String uname = value.toLowerCase(Locale.US);
-        final MessagesController mc = MessagesController.getInstance(UserConfig.selectedAccount);
-
-        TLRPC.User found = mc.getUser(uname);
-        if (found == null) {
-            try {
-                for (Map.Entry<Long, TLRPC.User> e : mc.getUsers().entrySet()) {
-                    TLRPC.User u = e.getValue();
-                    if (u == null || u.id <= 0) continue;
-                    if (uname.equalsIgnoreCase(u.username) || uname.equalsIgnoreCase(u.first_name)) {
-                        found = u;
-                        break;
-                    }
-                }
-            } catch (Throwable ignore) {
-            }
-        }
-        if (found != null) {
-            acceptRecipient(found);
+        rebuildPeople();
+        if (!shown.isEmpty()) {
+            acceptRecipient(shown.get(0));
             return;
         }
+        final String uname = value.toLowerCase(Locale.US);
+        final MessagesController mc = MessagesController.getInstance(UserConfig.selectedAccount);
         resolving = true;
         primaryButton.setLoading(true);
-        mc.getUserNameResolver().resolve(uname, peerId ->
-                AndroidUtilities.runOnUIThread(() -> {
-                    resolving = false;
-                    if (fragmentView == null || getParentActivity() == null || isDestroying()) return;
-                    primaryButton.setLoading(false);
-                    TLRPC.User u = (peerId == null || peerId <= 0) ? null : mc.getUser(peerId);
-                    if (u == null) {
-                        BulletinFactory.global().createErrorBulletin("Пользователь не найден").show();
-                        return;
-                    }
-                    acceptRecipient(u);
-                }));
+        mc.getUserNameResolver().resolve(uname, peerId -> AndroidUtilities.runOnUIThread(() -> {
+            resolving = false;
+            if (fragmentView == null || getParentActivity() == null) return;
+            primaryButton.setLoading(false);
+            TLRPC.User u = (peerId == null || peerId <= 0) ? null : mc.getUser(peerId);
+            if (u == null) {
+                BulletinFactory.global().createErrorBulletin("Пользователь не найден").show();
+                return;
+            }
+            acceptRecipient(u);
+        }));
     }
 
     private void acceptRecipient(TLRPC.User user) {
+        if (user == null || user.id <= 0) return;
         recipient = user;
+        rebuildPeople();
         String name = user.first_name == null ? "" : user.first_name;
         String uname = user.username == null ? "" : " (@" + user.username + ")";
-        recipientInfo.setText("Получатель" + ": " + name + uname);
+        recipientInfo.setText("Кому" + ": " + name + uname);
         showStage(false);
+    }
+
+    private void showStage(boolean pick) {
+        stagePick.setVisibility(pick ? View.VISIBLE : View.GONE);
+        stageAmount.setVisibility(pick ? View.GONE : View.VISIBLE);
+        backBtn.setVisibility(pick ? View.GONE : View.VISIBLE);
+        primaryButton.setText(pick
+                ? "Далее"
+                : LocaleController.getString(R.string.WalletSend));
+        if (!pick) {
+            updateBalance();
+            AndroidUtilities.runOnUIThread(() -> {
+                try { if (amountEdit != null) amountEdit.requestFocus(); } catch (Throwable ignore) {}
+            }, 120);
+        }
+    }
+
+    // ================= stage 2 =================
+
+    private void updateBalance() {
+        try {
+            long nano = GramWallet.getInstance(UserConfig.selectedAccount).getBalance();
+            if (balanceInfo != null) {
+                balanceInfo.setText(String.format(Locale.getDefault(), "Доступно: %.2f GRAM", nano / 1e9));
+            }
+        } catch (Throwable ignore) {
+        }
     }
 
     private void send() {
@@ -298,11 +394,11 @@ public class OrbitSendFragment extends BaseFragment {
             confirm.needHideProgress();
             confirm.finishFragment();
             AndroidUtilities.runOnUIThread(() -> {
-                if (getParentActivity() == null || isDestroying()) return;
+                if (getParentActivity() == null) return;
                 primaryButton.setLoading(false);
                 if (error == null || error.isEmpty()) {
                     BulletinFactory.global().createSuccessBulletin("Отправлено!").show();
-                    closeFragment();
+                    finishFragment();
                 } else {
                     BulletinFactory.global().showForError(error);
                 }
