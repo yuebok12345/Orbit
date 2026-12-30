@@ -280,6 +280,11 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
         return state.can_export_phrase || storage != null && storage.containsSecretPhrase(state.public_key);
     }
 
+    /** Orbit custodial mode: usable when the server answered wallet.getState. */
+    public boolean hasServerState() {
+        return state instanceof TL_wallet.TL_walletState;
+    }
+
     public boolean canSend() {
         if (!(state instanceof TL_wallet.TL_walletState)) return false;
         final TL_wallet.TL_walletState state = (TL_wallet.TL_walletState) this.state;

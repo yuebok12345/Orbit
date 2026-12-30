@@ -705,22 +705,11 @@ public class WalletActivity extends UniversalFragment implements NotificationCen
 
         sendButton = new ButtonWithCounterView(context, resourceProvider).setRound();
         sendButton.setText(LocaleController.getString(R.string.WalletSend));
-        sendButton.setEnabled(GramWallet.getInstance(currentAccount).canSend());
+        sendButton.setEnabled(GramWallet.getInstance(currentAccount).hasServerState());
         sendButton.setOnClickListener(v -> {
-            final GramWallet wallet = GramWallet.getInstance(currentAccount);
             if (sendButton.isLoading()) return;
-            sendButton.setLoading(true);
-            wallet.makeSureSecretPhraseBackedUpLocally(false, false, error -> {
-                sendButton.setLoading(false);
-                if ("NO_LOCAL_BACKUP".equalsIgnoreCase(error)) {
-                    presentFragment(new WalletImportFragment().setMatchPublicKey(wallet.getPublicKey()));
-                    return;
-                } else if (error != null) {
-                    BulletinFactory.of(WalletActivity.this).showForError(error);
-                    return;
-                }
-                presentFragment(new WalletSendSelectSender());
-            });
+            // Orbit: custodial internal-ledger send, no local backup phrase needed.
+            presentFragment(new OrbitSendFragment());
         });
         buttonsContainer.addView(sendButton, LayoutHelper.createLinear(0, 48, 1.0f, 4, 0, 0, 0));
         updateButtonColors(card.getStickerStyle());
@@ -3439,7 +3428,7 @@ public class WalletActivity extends UniversalFragment implements NotificationCen
     private void update() {
         final GramWallet wallet = GramWallet.getInstance(currentAccount);
         updateWalletTopPanel();
-        sendButton.setEnabled(wallet.isReady() && wallet.canSend());
+        sendButton.setEnabled(wallet.hasServerState());
         if (!wallet.isReady()) {
             balanceView.setText(loading(0));
             usdBalanceView.setText(loading(1));
