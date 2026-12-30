@@ -1471,13 +1471,13 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
         final TL_account.getTmpPassword req = new TL_account.getTmpPassword();
         req.password = srp;
         req.period = 120;
-        getConnectionsManager().sendRequestTyped(req, AndroidUtilities::runOnUIThread, (resp, err) -> {
-            if (!(resp instanceof TL_account.tmpPassword)) {
-                if (whenSent != null) whenSent.run(err != null && err.text != null ? err.text : "TMP_PASSWORD_FAILED");
-                return;
+        getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+            if (response instanceof TL_account.tmpPassword) {
+                sendCustodial(user, amount, comment, ((TL_account.tmpPassword) response).tmp_password, whenSent);
+            } else {
+                if (whenSent != null) whenSent.run(error != null && error.text != null ? error.text : "TMP_PASSWORD_FAILED");
             }
-            sendCustodial(user, amount, comment, ((TL_account.tmpPassword) resp).tmp_password, whenSent);
-        });
+        }));
     }
 
     /**
