@@ -4368,22 +4368,6 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             nextCodeParams = null;
             nextCodeAuth = null;
 
-            // orbit net: there is no SMS channel - the server delivers a fixed
-            // in-app code. Fill and submit it automatically so the user never
-            // sees a code entry screen (works for the fallback OTP path; the
-            // password accounts skip this page server-side altogether).
-            if (currentType == AUTH_TYPE_MESSAGE || currentType == AUTH_TYPE_SMS) {
-                AndroidUtilities.runOnUIThread(() -> {
-                    try {
-                        if (getParentActivity() == null || nextPressed) {
-                            return;
-                        }
-                        codeFieldContainer.setText("12345", true);
-                        onNextPressed("12345");
-                    } catch (Throwable ignore) {
-                    }
-                }, 900);
-            }
 
             codeFieldContainer.setNumbersCount(length, currentType);
             for (CodeNumberField f : codeFieldContainer.codeField) {
