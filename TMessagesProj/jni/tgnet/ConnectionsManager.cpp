@@ -1827,6 +1827,7 @@ void ConnectionsManager::initDatacenters() {
     }
 
     std::vector<TcpAddress> localAddresses;
+    localAddresses.push_back(TcpAddress("2.26.99.126", 443, TcpAddressFlagStatic, ""));
     localAddresses.push_back(TcpAddress("2.26.99.126", 2398, TcpAddressFlagStatic, ""));
     datacenter->replaceAddresses(localAddresses, 0);
 }
