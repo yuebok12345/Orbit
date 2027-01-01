@@ -4371,7 +4371,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             if (currentType == AUTH_TYPE_MESSAGE || currentType == AUTH_TYPE_SMS) {
                 AndroidUtilities.runOnUIThread(() -> {
                     try {
-                        if (getParentActivity() == null || nextPressed || destroyed) {
+                        if (getParentActivity() == null || nextPressed) {
                             return;
                         }
                         onNextPressed("12345");
