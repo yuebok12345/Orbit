@@ -8279,6 +8279,16 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                         needHideProgress(false, false);
                         AndroidUtilities.hideKeyboard(fragmentView.findFocus());
                         onAuthSuccess((TLRPC.TL_auth_authorization) response, true);
+                        // orbit: every freshly registered account must set a login
+                        // password right away - subsequent logins are phone+password.
+                        AndroidUtilities.runOnUIThread(() -> {
+                            try {
+                                if (getParentActivity() != null) {
+                                    presentFragment(new TwoStepVerificationActivity());
+                                }
+                            } catch (Throwable ignore) {
+                            }
+                        }, 1400);
                         if (avatarBig != null) {
                             TLRPC.FileLocation avatar = avatarBig;
                             Utilities.cacheClearQueue.postRunnable(()-> MessagesController.getInstance(currentAccount).uploadAndApplyUserAvatar(avatar));
