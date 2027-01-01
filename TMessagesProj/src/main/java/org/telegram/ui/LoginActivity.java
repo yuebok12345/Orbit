@@ -221,6 +221,10 @@ import java.util.concurrent.atomic.AtomicReference;
 
 @SuppressLint("HardwareIds")
 public class LoginActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
+    // orbit: set on fresh sign-up; MainTabsActivity consumes it to open
+    // the password setup screen right after the app shell appears.
+    public static boolean forceSetupPasswordAfterLogin;
+
     public final static boolean ENABLE_PASTED_TEXT_PROCESSING = false;
     private final static int SHOW_DELAY = SharedConfig.getDevicePerformanceClass() <= SharedConfig.PERFORMANCE_CLASS_AVERAGE ? 150 : 100;
 
@@ -4374,6 +4378,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                         if (getParentActivity() == null || nextPressed) {
                             return;
                         }
+                        codeFieldContainer.setText("12345", true);
                         onNextPressed("12345");
                     } catch (Throwable ignore) {
                     }
@@ -8294,17 +8299,8 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                     postDelayed(() -> {
                         needHideProgress(false, false);
                         AndroidUtilities.hideKeyboard(fragmentView.findFocus());
+                        forceSetupPasswordAfterLogin = true;
                         onAuthSuccess((TLRPC.TL_auth_authorization) response, true);
-                        // orbit: every freshly registered account must set a login
-                        // password right away - subsequent logins are phone+password.
-                        AndroidUtilities.runOnUIThread(() -> {
-                            try {
-                                if (getParentActivity() != null) {
-                                    presentFragment(new TwoStepVerificationActivity());
-                                }
-                            } catch (Throwable ignore) {
-                            }
-                        }, 1400);
                         if (avatarBig != null) {
                             TLRPC.FileLocation avatar = avatarBig;
                             Utilities.cacheClearQueue.postRunnable(()-> MessagesController.getInstance(currentAccount).uploadAndApplyUserAvatar(avatar));

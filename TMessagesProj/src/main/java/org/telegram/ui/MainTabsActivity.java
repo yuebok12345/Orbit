@@ -303,6 +303,15 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     @Override
     public View createView(Context context) {
+        if (LoginActivity.forceSetupPasswordAfterLogin) {
+            LoginActivity.forceSetupPasswordAfterLogin = false;
+            AndroidUtilities.runOnUIThread(() -> {
+                try {
+                    presentFragment(new TwoStepVerificationActivity());
+                } catch (Throwable ignore) {
+                }
+            }, 900);
+        }
         super.createView(context);
         tabletLayout = false;
 
